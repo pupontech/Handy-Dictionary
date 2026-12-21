@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { notify } from "@/stores/noticeStore";
 import { useSettings } from "../../../hooks/useSettings";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
@@ -97,16 +97,16 @@ export const DictionaryReplacements: React.FC<DictionaryReplacementsProps> = ({
   const commitRow = async (index: number, from: string, to: string) => {
     const error = validateReplacement(from, to, saved, index);
     if (error === "duplicate") {
-      toast.error(
-        t("settings.dictionary.replacements.duplicate", {
+      notify({
+        title: t("settings.dictionary.replacements.duplicate", {
           from: normalizeReplacementFrom(from),
         }),
-      );
+      });
       revertRow(index);
       return;
     }
     if (error) {
-      toast.error(t("settings.dictionary.replacements.invalid"));
+      notify({ title: t("settings.dictionary.replacements.invalid") });
       revertRow(index);
       return;
     }
@@ -146,15 +146,15 @@ export const DictionaryReplacements: React.FC<DictionaryReplacementsProps> = ({
   const handleAdd = async () => {
     const error = validateReplacement(newFrom, newTo, saved);
     if (error === "duplicate") {
-      toast.error(
-        t("settings.dictionary.replacements.duplicate", {
+      notify({
+        title: t("settings.dictionary.replacements.duplicate", {
           from: normalizeReplacementFrom(newFrom),
         }),
-      );
+      });
       return;
     }
     if (error) {
-      toast.error(t("settings.dictionary.replacements.invalid"));
+      notify({ title: t("settings.dictionary.replacements.invalid") });
       return;
     }
     const added = {

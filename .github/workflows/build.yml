@@ -133,7 +133,7 @@ jobs:
         if: contains(inputs.platform, 'ubuntu-24.04') && !contains(inputs.platform, 'arm')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libappindicator3-dev librsvg2-dev patchelf libasound2-dev libopenblas-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev \
+          sudo apt-get install -y libappindicator3-dev librsvg2-dev patchelf libasound2-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev \
             libwebkit2gtk-4.1-0=2.44.0-2 \
             libwebkit2gtk-4.1-dev=2.44.0-2 \
             libjavascriptcoregtk-4.1-0=2.44.0-2 \
@@ -145,24 +145,19 @@ jobs:
         if: contains(inputs.platform, 'ubuntu-24.04-arm')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libopenblas-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev xdg-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev xdg-utils
 
       - name: install dependencies (ubuntu 22.04)
         if: contains(inputs.platform, 'ubuntu-22.04') && !contains(inputs.platform, 'arm')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libopenblas-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev libx11-dev libxtst-dev libxrandr-dev libgtk-layer-shell0 libgtk-layer-shell-dev
 
       - name: Verify gtk-layer-shell runtime dependency (Ubuntu)
         if: contains(inputs.platform, 'ubuntu')
         run: |
           dpkg-query -W -f='${Status}\n' libgtk-layer-shell0 | grep -q "install ok installed"
           ldconfig -p | grep -q "libgtk-layer-shell.so.0"
-
-      - name: Verify OpenBLAS runtime dependency (Ubuntu)
-        if: contains(inputs.platform, 'ubuntu')
-        run: |
-          ldconfig -p | grep -q "libopenblas.so.0"
 
       # x86_64 only — Windows-on-ARM links transcribe-cpp statically CPU-only
       # (no `vulkan` feature; see src-tauri/Cargo.toml), so ggml-vulkan is never
@@ -541,6 +536,8 @@ jobs:
       - name: Audit Linux package runtime contents
         if: contains(inputs.platform, 'ubuntu')
         shell: bash
+        env:
+          RPM_SIGNING_KEY: ${{ inputs.sign-binaries && secrets.TAURI_SIGNING_RPM_KEY || '' }}
         run: |
           set -euo pipefail
 
@@ -598,6 +595,11 @@ jobs:
           if compgen -G "${BUNDLE_DIR}/deb/*.deb" > /dev/null; then
             for deb in "${BUNDLE_DIR}"/deb/*.deb; do
               echo "Auditing deb package: ${deb}"
+              depends="$(dpkg-deb -f "$deb" Depends)"
+              if ! printf '%s\n' "$depends" | grep -Eq '(^|,)[[:space:]]*libssl3t64[[:space:]]*\|[[:space:]]*libssl3[[:space:]]*(,|$)'; then
+                echo "ERROR: ${deb} must declare 'libssl3t64 | libssl3' in bundle.linux.deb.depends for OpenSSL 3 runtime libraries. Depends: ${depends}" >&2
+                exit 1
+              fi
               listing="$(mktemp)"
               dpkg-deb -c "$deb" > "$listing"
               require_pattern "$listing" 'usr/bin/handy$' "handy binary"
@@ -638,6 +640,26 @@ jobs:
               fi
               rm -f "$listing"
             done
+
+            # A signed build must ship RPMs that verify against the signing
+            # key, or RPM 6 refuses to install them (issue #2622).
+            if [ -n "${RPM_SIGNING_KEY}" ]; then
+              keyring="$(mktemp -d)"
+              rpmdb_dir="$(mktemp -d)"
+              printf '%s\n' "$RPM_SIGNING_KEY" | gpg --homedir "$keyring" --batch --quiet --import
+              gpg --homedir "$keyring" --batch --armor --export > "${BUNDLE_DIR}/rpm/handy-rpm.asc"
+              rpmkeys --dbpath "$rpmdb_dir" --import "${BUNDLE_DIR}/rpm/handy-rpm.asc"
+              for rpm_pkg in "${BUNDLE_DIR}"/rpm/*.rpm; do
+                result="$(rpmkeys --dbpath "$rpmdb_dir" --checksig "$rpm_pkg" 2>&1 || true)"
+                echo "$result"
+                if ! grep -q 'signatures OK' <<< "$result"; then
+                  echo "ERROR: ${rpm_pkg} is not signed with the RPM signing key" >&2
+                  rpmkeys --dbpath "$rpmdb_dir" --checksig -v "$rpm_pkg" >&2 || true
+                  exit 1
+                fi
+              done
+              rm -rf "$keyring" "$rpmdb_dir"
+            fi
           fi
 
           if compgen -G "${BUNDLE_DIR}/appimage/*.AppImage" > /dev/null; then
@@ -721,6 +743,7 @@ jobs:
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/appimage/*.AppImage.sig
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/deb/*.deb.sig
             src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/rpm/*.rpm.sig
+            src-tauri/target/${{ steps.build-profile.outputs.profile }}/bundle/rpm/handy-rpm.asc
           retention-days: 30
 
       # Run on Windows releases too; upload-artifacts only controls retention.

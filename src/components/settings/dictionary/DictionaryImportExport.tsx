@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { notify } from "@/stores/noticeStore";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { useSettings } from "../../../hooks/useSettings";
@@ -71,7 +71,7 @@ export const DictionaryImportExport: React.FC = () => {
         content = await readTextFile(selected);
       } catch (error) {
         console.error("Dictionary import read failed:", error);
-        toast.error(t("settings.dictionary.errors.readFailed"));
+        notify({ title: t("settings.dictionary.errors.readFailed") });
         return;
       }
 
@@ -95,45 +95,50 @@ export const DictionaryImportExport: React.FC = () => {
       // not applied is reported by kind below, so counts are never conflated
       // (words and rules use the same buckets: added / duplicates / invalid).
       if (wordsResult.added > 0 || rulesResult.added > 0) {
-        toast.success(
-          t("settings.dictionary.importResults.summary", {
+        notify({
+          title: t("settings.dictionary.importResults.summary", {
             words: wordsResult.added,
             replacements: rulesResult.added,
           }),
-        );
+          level: "warning",
+        });
       }
       if (wordsResult.duplicates > 0) {
-        toast.info(
-          t("settings.dictionary.importResults.skipped", {
+        notify({
+          title: t("settings.dictionary.importResults.skipped", {
             count: wordsResult.duplicates,
           }),
-        );
+          level: "warning",
+        });
       }
       if (rulesResult.conflicts > 0) {
-        toast.info(
-          t("settings.dictionary.importResults.conflicts", {
+        notify({
+          title: t("settings.dictionary.importResults.conflicts", {
             count: rulesResult.conflicts,
           }),
-        );
+          level: "warning",
+        });
       }
       // Blank and over-long entries are not duplicates: word-side blanks /
       // over-length words plus rule-side blank fields.
       const invalidEntries = wordsResult.invalid + rulesResult.skipped;
       if (invalidEntries > 0) {
-        toast.info(
-          t("settings.dictionary.importResults.invalid", {
+        notify({
+          title: t("settings.dictionary.importResults.invalid", {
             count: invalidEntries,
             // Placeholder until the key lands in the locale files.
             defaultValue: "{{count}} blank or over-long entries skipped",
           }),
-        );
+          level: "warning",
+        });
       }
       if (parsed.malformedRows > 0) {
-        toast.info(
-          t("settings.dictionary.importResults.malformedRows", {
+        notify({
+          title: t("settings.dictionary.importResults.malformedRows", {
             count: parsed.malformedRows,
           }),
-        );
+          level: "warning",
+        });
       }
     } catch (error) {
       if (error instanceof DictionaryParseError) {
@@ -141,19 +146,19 @@ export const DictionaryImportExport: React.FC = () => {
         // shown to the user: it goes to the console, the toast is translated.
         console.error("Dictionary import failed:", error);
         if (error.code === "unsupportedVersion") {
-          toast.error(
-            t("settings.dictionary.errors.unsupportedVersion", {
+          notify({
+            title: t("settings.dictionary.errors.unsupportedVersion", {
               version: error.detail ?? "",
             }),
-          );
+          });
         } else {
           // invalidJson / invalidFormat / malformedCsv all mean the file is not
           // a readable Handy dictionary.
-          toast.error(t("settings.dictionary.errors.invalidFormat"));
+          notify({ title: t("settings.dictionary.errors.invalidFormat") });
         }
       } else {
         console.error("Dictionary import failed:", error);
-        toast.error(t("settings.dictionary.errors.readFailed"));
+        notify({ title: t("settings.dictionary.errors.readFailed") });
       }
     } finally {
       setIsImporting(false);
@@ -184,14 +189,17 @@ export const DictionaryImportExport: React.FC = () => {
       });
       if (!path) return;
       await writeTextFile(path, content);
-      toast.success(t("settings.dictionary.exportSuccess"));
+      notify({
+        title: t("settings.dictionary.exportSuccess"),
+        level: "warning",
+      });
     } catch (error) {
       console.error("Dictionary export failed:", error);
-      toast.error(
-        t("settings.dictionary.errors.writeFailed", {
+      notify({
+        title: t("settings.dictionary.errors.writeFailed", {
           message: error instanceof Error ? error.message : String(error),
         }),
-      );
+      });
     } finally {
       setIsExporting(false);
     }

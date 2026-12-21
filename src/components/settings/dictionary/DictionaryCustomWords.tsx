@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { notify } from "@/stores/noticeStore";
 import { useSettings } from "../../../hooks/useSettings";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
@@ -46,11 +46,11 @@ export const DictionaryCustomWords: React.FC<DictionaryCustomWordsProps> = ({
   const handleAddWord = async () => {
     const error = validateWord(newWord, customWords);
     if (error === "duplicate") {
-      toast.error(
-        t("settings.dictionary.customWords.duplicate", {
+      notify({
+        title: t("settings.dictionary.customWords.duplicate", {
           word: normalizedWord,
         }),
-      );
+      });
       return;
     }
     if (error) return;
